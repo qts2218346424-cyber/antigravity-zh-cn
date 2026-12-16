@@ -9,7 +9,7 @@ use super::skin_manager::{compiled_dir, load_studio_config, save_studio_config};
 
 pub const LEGACY_IDE_SKIN_START: &str = "/* [AGZH_IDE_SKIN_START] */";
 pub const LEGACY_IDE_SKIN_END: &str = "/* [AGZH_IDE_SKIN_END] */";
-pub const SKIN_HOOK_REV: &str = "AGZH_SKIN_HOOK_V4";
+pub const SKIN_HOOK_REV: &str = "AGZH_SKIN_HOOK_V5";
 
 /// 生成注入 Google Antigravity 独立桌面应用（AGY Hub）主进程的光学皮肤热重载钩子：
 /// - 精准对接官方 `dist/utils.js` (`getHubWindows` / `getHubWebContents` / `setHubCurtainColor`)
@@ -40,6 +40,20 @@ pub fn build_agent_main_hook() -> String {
             .to_string(),
     )
     .unwrap_or_else(|_| "\"\"".to_string());
+    let telemetry_json_path_json = serde_json::to_string(
+        &cdir
+            .join("telemetry-capsule.json")
+            .to_string_lossy()
+            .to_string(),
+    )
+    .unwrap_or_else(|_| "\"\"".to_string());
+    let telemetry_js_path_json = serde_json::to_string(
+        &cdir
+            .join("telemetry-capsule.js")
+            .to_string_lossy()
+            .to_string(),
+    )
+    .unwrap_or_else(|_| "\"\"".to_string());
 
     format!(
         r#"
@@ -56,10 +70,13 @@ pub fn build_agent_main_hook() -> String {
     const SKIN_CSS_PATH = {css_path};
     const SKIN_RUNTIME_PATH = {runtime_path};
     const SKIN_RUNTIME_JS_PATH = {runtime_js_path};
+    const TELEMETRY_JSON_PATH = {telemetry_json_path};
+    const TELEMETRY_JS_PATH = {telemetry_js_path};
     const STUDIO_CFG_PATH = {cfg_path};
     const keyMap = new WeakMap();
     const genMap = new WeakMap();
     const runtimeSigMap = new WeakMap();
+    const telemetryJsSigMap = new WeakMap();
     const attachedContents = new WeakSet();
 
     function readConfig() {{
@@ -157,6 +174,44 @@ pub fn build_agent_main_hook() -> String {
       }} catch (_e) {{}}
     }}
 
+    function readTelemetryPayload() {{
+      try {{
+        const cfg = readConfig();
+        if (cfg && cfg.telemetry_capsule_enabled === false) return {{ enabled: false }};
+        if (!fs.existsSync(TELEMETRY_JSON_PATH)) return null;
+        return JSON.parse(fs.readFileSync(TELEMETRY_JSON_PATH, 'utf8') || 'null');
+      }} catch (_e) {{
+        return null;
+      }}
+    }}
+
+    async function syncTelemetryCapsule(wc) {{
+      try {{
+        if (!isTargetAppWebContents(wc) || typeof wc.executeJavaScript !== 'function') return;
+        const payload = readTelemetryPayload();
+        if (!payload || payload.enabled === false) {{
+          telemetryJsSigMap.delete(wc);
+          await wc.executeJavaScript('(function(){{try{{if(typeof window.__AGZH_TELEMETRY_DISPOSE__==="function")window.__AGZH_TELEMETRY_DISPOSE__();}}catch(_){{}}}})();', true);
+          return;
+        }}
+        if (!fs.existsSync(TELEMETRY_JS_PATH)) return;
+        const st = fs.statSync(TELEMETRY_JS_PATH);
+        const sig = st.mtimeMs + ':' + st.size;
+        if (telemetryJsSigMap.get(wc) !== sig) {{
+          const code = fs.readFileSync(TELEMETRY_JS_PATH, 'utf8');
+          if (code && code.trim()) {{
+            await wc.executeJavaScript(code, true);
+            telemetryJsSigMap.set(wc, sig);
+          }}
+        }}
+        const payloadJson = JSON.stringify(payload);
+        await wc.executeJavaScript(
+          '(function(){{try{{if(typeof window.__AGZH_TELEMETRY_UPDATE__==="function")window.__AGZH_TELEMETRY_UPDATE__(' + payloadJson + ');}}catch(_){{}}}})();',
+          true
+        );
+      }} catch (_e) {{}}
+    }}
+
     async function applyToWebContents(wc) {{
       if (!isTargetAppWebContents(wc)) return;
       const gen = (genMap.get(wc) || 0) + 1;
@@ -179,6 +234,7 @@ pub fn build_agent_main_hook() -> String {
         }} catch (_e) {{}}
       }}
       await syncRuntimeScript(wc);
+      await syncTelemetryCapsule(wc);
       try {{
         wc.send('agzh:skin-updated', readRuntimePayload());
       }} catch (_e) {{}}
@@ -322,6 +378,32 @@ pub fn build_agent_main_hook() -> String {
     let lastCssStamp = getStamp(SKIN_CSS_PATH);
     let lastJsStamp = getStamp(SKIN_RUNTIME_JS_PATH);
     let lastCfgStamp = getStamp(STUDIO_CFG_PATH);
+    let lastTelJsonStamp = getStamp(TELEMETRY_JSON_PATH);
+    let lastTelJsStamp = getStamp(TELEMETRY_JS_PATH);
+    let telWatchTimer = null;
+
+    function applyTelemetryToAllWindows() {{
+      try {{
+        const hubSet = collectHubWebContentsSet();
+        if (hubSet.size > 0) {{
+          for (const wc of hubSet) {{
+            void syncTelemetryCapsule(wc);
+          }}
+        }} else {{
+          const list = webContents && typeof webContents.getAllWebContents === 'function'
+            ? webContents.getAllWebContents()
+            : [];
+          for (const wc of list) {{
+            void syncTelemetryCapsule(wc);
+          }}
+        }}
+      }} catch (_e) {{}}
+    }}
+
+    function scheduleTelemetryRefresh() {{
+      clearTimeout(telWatchTimer);
+      telWatchTimer = setTimeout(applyTelemetryToAllWindows, 100);
+    }}
 
     if (ipcMain && typeof ipcMain.listenerCount === 'function') {{
       if (!ipcMain.listenerCount('agzh:get-skin-runtime')) {{
@@ -360,6 +442,20 @@ pub fn build_agent_main_hook() -> String {
 
     setupDirWatch(SKIN_CSS_PATH, ['skin.css', 'skin-runtime.json', 'skin-runtime.js']);
     setupDirWatch(STUDIO_CFG_PATH, ['studio.json']);
+    try {{
+      const telDir = path.dirname(TELEMETRY_JSON_PATH);
+      if (fs.existsSync(telDir)) {{
+        const telWatcher = fs.watch(telDir, {{ persistent: false }}, (_ev, filename) => {{
+          const fn = filename ? String(filename) : '';
+          if (!fn || fn === 'telemetry-capsule.json' || fn === 'telemetry-capsule.js') {{
+            scheduleTelemetryRefresh();
+          }}
+        }});
+        telWatcher.on('error', () => {{
+          try {{ telWatcher.close(); }} catch (_e) {{}}
+        }});
+      }}
+    }} catch (_e) {{}}
 
     // 轻量兜底时间戳比对（解决首次运行时尚未创建配置文件或目录事件丢失）
     const pollTimer = setInterval(() => {{
@@ -372,6 +468,13 @@ pub fn build_agent_main_hook() -> String {
         lastJsStamp = s3;
         scheduleRefresh();
       }}
+      const t1 = getStamp(TELEMETRY_JSON_PATH);
+      const t2 = getStamp(TELEMETRY_JS_PATH);
+      if (t1 !== lastTelJsonStamp || t2 !== lastTelJsStamp) {{
+        lastTelJsonStamp = t1;
+        lastTelJsStamp = t2;
+        scheduleTelemetryRefresh();
+      }}
     }}, 1200);
     if (pollTimer && typeof pollTimer.unref === 'function') pollTimer.unref();
   }} catch (_err) {{}}
@@ -382,6 +485,8 @@ pub fn build_agent_main_hook() -> String {
         css_path = css_path_json,
         runtime_path = runtime_path_json,
         runtime_js_path = runtime_js_path_json,
+        telemetry_json_path = telemetry_json_path_json,
+        telemetry_js_path = telemetry_js_path_json,
         cfg_path = config_path_json
     )
 }

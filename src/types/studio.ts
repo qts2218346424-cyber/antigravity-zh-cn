@@ -148,6 +148,7 @@ export interface StudioStatus {
   enable_skin: boolean;
   pet_window_open: boolean;
   has_legacy_pet?: boolean;
+  telemetry_capsule_enabled?: boolean;
   config_dir: string;
   resource_dir: string;
   reapply_logs: string[];

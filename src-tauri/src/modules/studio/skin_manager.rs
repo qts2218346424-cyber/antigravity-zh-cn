@@ -84,6 +84,10 @@ pub const PET_CHARACTERS: &[&str] = &[
     "custom",
 ];
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StudioConfig {
@@ -104,6 +108,8 @@ pub struct StudioConfig {
     pub pet_muted: bool,
     pub custom_pet_avatar: Option<String>,
     pub pet_size: u32,
+    #[serde(default = "default_true")]
+    pub telemetry_capsule_enabled: bool,
     pub reapply_logs: Vec<String>,
 }
 
@@ -127,6 +133,7 @@ impl Default for StudioConfig {
             pet_muted: false,
             custom_pet_avatar: None,
             pet_size: 132,
+            telemetry_capsule_enabled: true,
             reapply_logs: Vec::new(),
         }
     }

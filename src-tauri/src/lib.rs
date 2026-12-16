@@ -774,6 +774,7 @@ pub fn run() {
             ensure_cli_symlinks();
 
             modules::studio::auto_reapply::start_background_watchdog(app.handle().clone());
+            modules::studio::telemetry::start_telemetry_sync_loop();
 
             #[cfg(target_os = "linux")]
             {
@@ -1128,6 +1129,9 @@ pub fn run() {
             commands::studio_clear_pet_avatar,
             commands::studio_update_pet_prefs,
             commands::studio_run_diagnostics,
+            commands::studio_list_local_sessions,
+            commands::studio_get_telemetry_overview,
+            commands::studio_set_telemetry_capsule,
             // 系统极客压榨与治理命令
             commands::optimizer_get_overview,
             commands::optimizer_toggle_ruthless,

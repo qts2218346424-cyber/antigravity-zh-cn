@@ -5,6 +5,7 @@ pub mod optimizer;
 pub mod pet;
 pub mod skin_injector;
 pub mod skin_manager;
+pub mod telemetry;
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -200,6 +201,10 @@ pub struct SkinInfo {
     pub active: bool,
 }
 
+fn default_true_status() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StudioStatus {
     pub install_dir: Option<String>,
@@ -222,6 +227,8 @@ pub struct StudioStatus {
     pub enable_skin: bool,
     pub pet_window_open: bool,
     pub has_legacy_pet: bool,
+    #[serde(default = "default_true_status")]
+    pub telemetry_capsule_enabled: bool,
     pub config_dir: String,
     pub resource_dir: String,
     pub reapply_logs: Vec<String>,

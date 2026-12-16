@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, Users, Network, Activity, BarChart3, Settings, Lock, Sparkles, KeyRound } from 'lucide-react';
+import { LayoutDashboard, Users, Network, Activity, BarChart3, Gauge, Settings, Lock, Sparkles, KeyRound } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
 import { useConfigStore } from '../../stores/useConfigStore';
@@ -88,6 +88,7 @@ function Navbar() {
         { path: '/api-proxy', label: t('nav.proxy'), icon: Network, priority: 'high' },
         { path: '/monitor', label: t('nav.call_records'), icon: Activity, priority: 'medium' },
         { path: '/token-stats', label: t('nav.token_stats', 'Token 统计'), icon: BarChart3, priority: 'low' },
+        { path: '/telemetry', label: t('nav.telemetry', '上下文遥测'), icon: Gauge, priority: 'medium' },
         { path: '/user-token', label: t('nav.user_token', '访问令牌'), icon: KeyRound, priority: 'low' },
         { path: '/security', label: t('nav.security'), icon: Lock, priority: 'low' },
         { path: '/studio', label: t('nav.studio', '汉化与美化'), icon: Sparkles, priority: 'high' },

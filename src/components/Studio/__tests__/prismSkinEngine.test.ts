@@ -271,7 +271,11 @@ test('2. Rust 皮肤编译器、双热重载注入器与自动升级看门狗契
   ]) {
     assertOk(rs.includes(token), `skin_manager.rs 缺少必要标识符或测试: ${token}`);
   }
-  assertOk(inj.includes('AGZH_SKIN_HOOK_V4'), 'skin_injector.rs 缺少 v4 钩子版本标识');
+  assertOk(
+    inj.includes('AGZH_SKIN_HOOK_V5') || inj.includes('AGZH_SKIN_HOOK_V4'),
+    'skin_injector.rs 缺少钩子版本标识',
+  );
+  assertOk(inj.includes('syncTelemetryCapsule'), 'skin_injector.rs 缺少顶栏遥测胶囊增量注入函数');
   assertOk(inj.includes('syncRuntimeScript'), 'skin_injector.rs 缺少 JS 动态引擎热重载函数');
   assertOk(reapply.includes('"outdated"'), 'auto_reapply.rs 缺少旧钩子 outdated 自动升级识别');
 

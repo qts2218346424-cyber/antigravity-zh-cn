@@ -84,6 +84,7 @@
     "proxy": "API Proxy",
     "call_records": "Traffic Logs",
     "token_stats": "Token Stats",
+    "telemetry": "Telemetry",
     "security": "IP Management",
     "security_logs": "IP Logs",
     "studio": "Studio & Skins",

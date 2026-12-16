@@ -26,6 +26,7 @@ const Accounts = lazy(() => import('./pages/Accounts'));
 const ApiProxy = lazy(() => import('./pages/ApiProxy'));
 const Monitor = lazy(() => import('./pages/Monitor'));
 const TokenStats = lazy(() => import('./pages/TokenStats'));
+const Telemetry = lazy(() => import('./pages/Telemetry'));
 const UserToken = lazy(() => import('./pages/UserToken'));
 const Security = lazy(() => import('./pages/Security'));
 const Studio = lazy(() => import('./pages/Studio'));
@@ -71,6 +72,10 @@ const router = createBrowserRouter([
       {
         path: 'token-stats',
         element: <Suspense fallback={<RouteLoadingFallback />}><TokenStats /></Suspense>,
+      },
+      {
+        path: 'telemetry',
+        element: <Suspense fallback={<RouteLoadingFallback />}><Telemetry /></Suspense>,
       },
       {
         path: 'user-token',

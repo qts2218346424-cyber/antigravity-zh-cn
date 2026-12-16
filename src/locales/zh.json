@@ -84,6 +84,7 @@
     "proxy": "API 反代",
     "call_records": "流量日志",
     "token_stats": "Token 统计",
+    "telemetry": "上下文遥测",
     "security": "IP 管理",
     "security_logs": "IP 日志",
     "studio": "汉化与美化",

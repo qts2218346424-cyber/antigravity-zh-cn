@@ -56,6 +56,7 @@
 | 🌐 **API 反代** | [`ApiProxy.tsx`](src/pages/ApiProxy.tsx) | 高性能本地 HTTP API 代理网关、模型路由映射、请求并发调度与多客户端接入支持 |
 | 📈 **流量日志** | [`Monitor.tsx`](src/pages/Monitor.tsx) | 实时请求调用流水监控、延迟/状态码追踪、请求/响应负载详情排查 |
 | 📉 **Token 统计** | [`TokenStats.tsx`](src/pages/TokenStats.tsx) | 多维度 Token 消耗走势图、分模型/分账号成本与吞吐量统计报表 |
+| 📡 **上下文遥测** | [`Telemetry.tsx`](src/pages/Telemetry.tsx) | 本地会话上下文解剖（97% 压缩线与 5 分钟缓存倒计时）、多模型速度横向对比、5H/7D 配额续航预测与客户端顶栏 V5 遥测胶囊 |
 | 🔑 **访问令牌** | [`UserToken.tsx`](src/pages/UserToken.tsx) | 多租户/多客户端独立访问 Key 签发、额度限制与细粒度用量监控 |
 | 🔒 **IP 安全管理** | [`Security.tsx`](src/pages/Security.tsx) | 本地代理访问控制、IP 黑白名单策略配置与异常请求拦截审计 |
 | ✨ **汉化与美化** | [`Studio/index.tsx`](src/pages/Studio/index.tsx) | 集成 **8 大专属子工坊** 的桌面体验改造与系统治理中枢（详见下表） |
@@ -191,7 +192,7 @@ npm run tauri build
 
 ```bash
 # 1. 统一递增 package.json / package-lock.json / Cargo.toml / Cargo.lock / tauri.conf.json / README.md 版本号
-node scripts/bump-version.mjs 5.11.0
+node scripts/bump-version.mjs 5.12.0
 
 # 2. 执行单元测试、类型校验与生产打包
 npm test
@@ -200,9 +201,9 @@ npm run build
 
 # 3. 提交并推送版本标签以触发全平台构建与 OTA 发布
 git add -A
-git commit -m "chore: 发布 v5.11.0"
-git tag v5.11.0
-git push origin main v5.11.0
+git commit -m "chore: 发布 v5.12.0"
+git tag v5.12.0
+git push origin main v5.12.0
 ```
 
 ---

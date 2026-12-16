@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use crate::modules::studio::{
-    auto_reapply, config_dir, l10n, pet, resources_dir, skin_injector, skin_manager,
+    auto_reapply, config_dir, l10n, pet, resources_dir, skin_injector, skin_manager, telemetry,
     L10nPatchResult, MediaStatus, PetAssets, ReapplyCheckResult, SkillLocalizeResult, SkinInfo,
     StudioDiagnosticItem, StudioDiagnosticReport, StudioStatus,
 };
@@ -51,6 +51,7 @@ fn build_studio_status(app: &tauri::AppHandle) -> StudioStatus {
         enable_skin: cfg.enable_skin,
         pet_window_open: pet::is_pet_open(app),
         has_legacy_pet: auto_reapply::has_legacy_pet_in_agent(install_str.as_deref()),
+        telemetry_capsule_enabled: cfg.telemetry_capsule_enabled,
         config_dir: config_dir().to_string_lossy().to_string(),
         resource_dir: resources_dir().to_string_lossy().to_string(),
         reapply_logs: cfg.reapply_logs,
@@ -469,6 +470,35 @@ pub async fn studio_run_diagnostics(app: tauri::AppHandle) -> Result<StudioDiagn
             total_ms: total_start.elapsed().as_millis() as u64,
             items,
         })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn studio_list_local_sessions(
+    limit: Option<usize>,
+) -> Result<Vec<telemetry::LocalSessionSummary>, String> {
+    let lim = limit.unwrap_or(20);
+    run_blocking(move || Ok(telemetry::list_local_sessions(lim))).await
+}
+
+#[tauri::command]
+pub async fn studio_get_telemetry_overview(
+    conversation_id: Option<String>,
+    days: Option<u32>,
+) -> Result<telemetry::TelemetryOverview, String> {
+    let d = days.unwrap_or(7);
+    run_blocking(move || Ok(telemetry::get_telemetry_overview(conversation_id.as_deref(), d))).await
+}
+
+#[tauri::command]
+pub async fn studio_set_telemetry_capsule(enabled: bool) -> Result<bool, String> {
+    run_blocking(move || {
+        let mut cfg = skin_manager::load_studio_config();
+        cfg.telemetry_capsule_enabled = enabled;
+        skin_manager::save_studio_config(&cfg)?;
+        let _ = telemetry::sync_telemetry_capsule_snapshot();
+        Ok(enabled)
     })
     .await
 }

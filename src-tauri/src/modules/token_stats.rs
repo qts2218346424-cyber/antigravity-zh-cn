@@ -176,6 +176,7 @@ pub fn init_db() -> Result<(), String> {
     )?;
     add_column_if_missing(&conn, "token_usage", "requested_model TEXT")?;
     add_column_if_missing(&conn, "token_usage", "ttft_ms REAL")?;
+    add_column_if_missing(&conn, "token_usage", "duration_ms INTEGER")?;
     let _ = conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_token_requested_model ON token_usage (requested_model)",
         [],
@@ -245,6 +246,7 @@ pub fn record_usage(
     cached_tokens: u32,
     reasoning_tokens: u32,
     ttft_ms: Option<f64>,
+    duration_ms: Option<u64>,
 ) -> Result<(), String> {
     let conn = connect_db()?;
     let timestamp = chrono::Local::now().timestamp();
@@ -258,9 +260,9 @@ pub fn record_usage(
 
     // Insert into raw usage table
     conn.execute(
-        "INSERT INTO token_usage (timestamp, account_email, model, requested_model, input_tokens, output_tokens, cached_tokens, reasoning_tokens, total_tokens, ttft_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-        params![timestamp, account_email, model, requested_model, canonical_input, output_tokens, cached_tokens, reasoning_tokens, total_tokens, ttft_ms],
+        "INSERT INTO token_usage (timestamp, account_email, model, requested_model, input_tokens, output_tokens, cached_tokens, reasoning_tokens, total_tokens, ttft_ms, duration_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![timestamp, account_email, model, requested_model, canonical_input, output_tokens, cached_tokens, reasoning_tokens, total_tokens, ttft_ms, duration_ms.map(|d| d as i64)],
     ).map_err(|e| e.to_string())?;
 
     let hour_bucket = chrono::Local::now().format("%Y-%m-%d %H:00").to_string();
@@ -1005,6 +1007,99 @@ pub fn get_account_trend_daily(days: i64) -> Result<Vec<AccountTrendPoint>, Stri
             account_data,
         })
         .collect())
+}
+
+/// 供遥测模块使用的单条请求速度原始记录
+#[derive(Debug, Clone)]
+pub struct TokenUsageSpeedRecord {
+    pub timestamp: i64,
+    pub account_email: String,
+    pub model: String,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cached_tokens: u64,
+    pub ttft_ms: Option<f64>,
+    pub duration_ms: Option<u64>,
+}
+
+/// 查询指定时间之后的最近请求耗时与速度原始记录
+pub fn query_recent_usage_records(
+    since_timestamp: i64,
+    limit: usize,
+) -> Result<Vec<TokenUsageSpeedRecord>, String> {
+    let db_path = get_db_path()?;
+    if !db_path.exists() {
+        return Ok(Vec::new());
+    }
+    let conn = connect_db()?;
+    // 兼容尚未迁移过 duration_ms 列的老库
+    let _ = add_column_if_missing(&conn, "token_usage", "ttft_ms REAL");
+    let _ = add_column_if_missing(&conn, "token_usage", "duration_ms INTEGER");
+
+    let mut stmt = conn
+        .prepare(
+            "SELECT timestamp, account_email, model, input_tokens, output_tokens, cached_tokens, ttft_ms, duration_ms
+             FROM token_usage
+             WHERE timestamp >= ?1
+             ORDER BY timestamp DESC
+             LIMIT ?2",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let rows = stmt
+        .query_map(params![since_timestamp, limit as i64], |row| {
+            let dur_opt: Option<i64> = row.get(7)?;
+            Ok(TokenUsageSpeedRecord {
+                timestamp: row.get(0)?,
+                account_email: row.get(1)?,
+                model: row.get(2)?,
+                input_tokens: row.get::<_, i64>(3)?.max(0) as u64,
+                output_tokens: row.get::<_, i64>(4)?.max(0) as u64,
+                cached_tokens: row.get::<_, i64>(5)?.max(0) as u64,
+                ttft_ms: row.get(6)?,
+                duration_ms: dur_opt.and_then(|d| if d > 0 { Some(d as u64) } else { None }),
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut out = Vec::new();
+    for r in rows.flatten() {
+        out.push(r);
+    }
+    Ok(out)
+}
+
+/// 统计指定时间之后各账号的累计消耗 Token（用于配额续航消耗速率估算）
+pub fn query_account_burn_tokens(
+    since_timestamp: i64,
+) -> Result<std::collections::HashMap<String, u64>, String> {
+    let db_path = get_db_path()?;
+    if !db_path.exists() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let conn = connect_db()?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT account_email, COALESCE(SUM(total_tokens), 0)
+             FROM token_usage
+             WHERE timestamp >= ?1
+             GROUP BY account_email",
+        )
+        .map_err(|e| e.to_string())?;
+
+    let rows = stmt
+        .query_map(params![since_timestamp], |row| {
+            let email: String = row.get(0)?;
+            let total: i64 = row.get(1)?;
+            Ok((email.to_lowercase(), total.max(0) as u64))
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut map = std::collections::HashMap::new();
+    for r in rows.flatten() {
+        map.insert(r.0, r.1);
+    }
+    Ok(map)
 }
 
 #[cfg(test)]

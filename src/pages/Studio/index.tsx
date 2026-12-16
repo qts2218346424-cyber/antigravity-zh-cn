@@ -54,6 +54,7 @@ const EMPTY_STATUS: StudioStatus = {
   enable_skin: true,
   pet_window_open: false,
   has_legacy_pet: false,
+  telemetry_capsule_enabled: true,
   config_dir: '',
   resource_dir: '',
   reapply_logs: [],
